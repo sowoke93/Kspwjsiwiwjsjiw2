@@ -1,7 +1,7 @@
 --=====================================================================
 --  Linhmchub ULTIMATE — NUKE + Loomian + Scripts Launcher + Loop Void
 --  Single window • Fluent UI • Android/PC • No key
---  (Fly v2 added • Fight features removed)
+--  (Fly v2 + Kill Aura Reach added • Loop Kill removed)
 --=====================================================================
 
 if type(getgenv) == "function" then
@@ -229,6 +229,9 @@ local function safeTableSet(object, key, value)
     return pcall(function() object[key] = value end)
 end
 
+--=============================================================
+--  State variables
+--=============================================================
 local currentWalkSpeed    = 16
 local currentJumpPower    = 50
 local flying              = false
@@ -256,6 +259,12 @@ local blueTapRunning      = false
 local homeCFrame          = nil
 local destroyHubOnLaunch  = false
 local autoRespawnEnabled  = false
+
+-- Kill Aura Reach state
+local killAuraEnabled     = false
+local killAuraRange       = 15
+local killAuraDelay       = 0.08
+local killAuraHandles     = {}
 
 local autoBringEnabled       = false
 local autoEncounterEnabled   = false
@@ -404,6 +413,115 @@ local function setGodMode(state)
     end
 end
 
+--=============================================================
+--  KILL AURA REACH — functions
+--=============================================================
+local function killAuraGetTool()
+    local char = getCharacter()
+    if not char then return nil end
+    return char:FindFirstChildOfClass("Tool")
+end
+
+local function killAuraApplyReach()
+    if not killAuraEnabled then return end
+    local tool = killAuraGetTool()
+    if not tool then return end
+    local handle = tool:FindFirstChild("Handle")
+    if not handle or not handle:IsA("BasePart") then return end
+
+    if not killAuraHandles[handle] then
+        killAuraHandles[handle] = {
+            Size         = handle.Size,
+            Transparency = handle.Transparency,
+            CanCollide   = handle.CanCollide,
+        }
+    end
+    local reachSize = math.clamp(killAuraRange * 0.6, 3, 30)
+    pcall(function()
+        handle.Size         = Vector3.new(reachSize, 3, reachSize)
+        handle.Massless     = true
+        handle.Transparency = 0.4
+    end)
+end
+
+local function killAuraRestoreHandles()
+    for handle, origin in pairs(killAuraHandles) do
+        if handle and handle.Parent then
+            pcall(function()
+                handle.Size         = origin.Size
+                handle.Transparency = origin.Transparency
+                handle.CanCollide   = origin.CanCollide
+            end)
+        end
+    end
+    killAuraHandles = {}
+end
+
+local function killAuraFindTarget(root)
+    local best, bestDist = nil, killAuraRange
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= Player and plr.Character then
+            local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+            if hrp and hum and hum.Health > 0 then
+                local d = (hrp.Position - root.Position).Magnitude
+                if d < bestDist then
+                    bestDist = d
+                    best     = hrp
+                end
+            end
+        end
+    end
+    return best
+end
+
+local function killAuraHit(tool, target)
+    pcall(function() tool:Activate() end)
+    local handle = tool:FindFirstChild("Handle")
+    if handle and target then
+        safeFireTouch(handle, target, 0)
+        task.wait(0.001)
+        safeFireTouch(handle, target, 1)
+    end
+end
+
+local function startKillAura()
+    if killAuraEnabled then return end
+    killAuraEnabled = true
+    killAuraApplyReach()
+
+    task.spawn(function()
+        while killAuraEnabled do
+            local ok, err = pcall(function()
+                killAuraApplyReach()
+                local root = getRoot()
+                if not root then return end
+                local tool = killAuraGetTool()
+                if not tool then return end
+
+                local target = killAuraFindTarget(root)
+                if target then
+                    local lookAt = Vector3.new(target.Position.X, root.Position.Y, target.Position.Z)
+                    if (lookAt - root.Position).Magnitude > 0.1 then
+                        root.CFrame = CFrame.lookAt(root.Position, lookAt)
+                    end
+                    killAuraHit(tool, target)
+                end
+            end)
+            if not ok then reportError("KillAuraReach", err) end
+            task.wait(killAuraDelay)
+        end
+    end)
+end
+
+local function stopKillAura()
+    killAuraEnabled = false
+    killAuraRestoreHandles()
+end
+
+--=============================================================
+--  Rest of the movement / tools helpers
+--=============================================================
 local function stopLagging()
     laggingEnabled = false
     if lagConnection then lagConnection:Disconnect(); lagConnection = nil end
@@ -892,7 +1010,7 @@ task.spawn(function()
 end)
 
 --=============================================================
---  COMBAT TAB (Kill Aura / Loop Kill REMOVED — NUKE only)
+--  COMBAT TAB
 --=============================================================
 Tabs.Combat:AddToggle("EternalToggle", {
     Title = "☠ Eternal Hang",
@@ -935,6 +1053,30 @@ Tabs.Combat:AddToggle("LoopVoidToggle", {
     end,
 })
 
+Tabs.Combat:AddToggle("KillAuraReachToggle", {
+    Title       = "⚔ Kill Aura Reach",
+    Description = "Auto-attack nearby players with extended sword reach",
+    Default     = false,
+    Callback    = function(v)
+        if v then startKillAura() else stopKillAura() end
+    end,
+})
+
+Tabs.Combat:AddSlider("KillAuraRangeSlider", {
+    Title    = "Kill Aura Range (studs)",
+    Default  = 15, Min = 5, Max = 50, Rounding = 1,
+    Callback = function(v)
+        killAuraRange = v
+        killAuraApplyReach()
+    end,
+})
+
+Tabs.Combat:AddSlider("KillAuraDelaySlider", {
+    Title    = "Kill Aura Delay (s)",
+    Default  = 0.08, Min = 0.02, Max = 0.5, Rounding = 2,
+    Callback = function(v) killAuraDelay = v end,
+})
+
 --=============================================================
 --  MOVEMENT TAB
 --=============================================================
@@ -948,18 +1090,18 @@ Tabs.Movement:AddSlider("JumpPower", {
 })
 local flightToggle
 flightToggle = Tabs.Movement:AddToggle("Fly", {
-    Title = "Fly Error (WASD / Space / LShift — F toggles)",
+    Title = "Fly (WASD / Space / LShift — F toggles)",
     Default = false,
-    Callback = function(v) if v then startFly() else stopFly() end end,
+    Callback = function(v) if v then startFlight() else stopFlight() end end,
 })
 Tabs.Movement:AddSlider("FlightSpeed", {
     Title = "Fly Speed", Default = 50, Min = 20, Max = 200, Rounding = 0,
-    Callback = function(v) flySpeed = v end,
+    Callback = function(v) flightSpeed = v end,
 })
 
 local flyV2Toggle
 flyV2Toggle = Tabs.Movement:AddToggle("FlyV2", {
-    Title = " Fly v2 (smooth)",
+    Title = "Fly v2 (smooth)",
     Description = "Acceleration-based flight — WASD / Space / LShift",
     Default = false,
     Callback = function(v) if v then startFlyV2() else stopFlyV2() end end,
@@ -1281,6 +1423,7 @@ local function runScript(url, name)
         Fluent:Notify({ Title = "Loading", Content = name, Duration = 2 })
         if destroyHubOnLaunch then
             stopFlight(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
+            stopKillAura()
             isEternal = false; loopVoidEnabled = false
             pcall(function() Fluent:Destroy() end)
         end
@@ -1427,6 +1570,7 @@ Tabs.Settings:AddButton({
     Title = "Stop All Loops",
     Callback = function()
         stopFlight(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
+        stopKillAura()
         isEternal       = false
         loopVoidEnabled = false
         Fluent:Notify({ Title = "Stop All", Content = "All loops stopped", Duration = 3 })
@@ -1437,6 +1581,7 @@ Tabs.Settings:AddButton({
     Description = "Unload everything",
     Callback = function()
         stopFlight(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
+        stopKillAura()
         isEternal       = false
         loopVoidEnabled = false
         pcall(function() Fluent:Destroy() end)
@@ -1447,6 +1592,7 @@ Tabs.Settings:AddButton({
     Description = "Recharge ce script sans quitter le jeu",
     Callback = function()
         stopFlight(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
+        stopKillAura()
         isEternal = false; loopVoidEnabled = false
         local url = (type(getgenv) == "function" and getgenv().scriptUrl) or ""
         if isPlaceholderURL(url) then
@@ -1567,9 +1713,15 @@ Player.CharacterAdded:Connect(function(char)
     if godModeEnabled    then setGodMode(true)            end
     if swordReachEnabled then setSwordReach(true)         end
     if autoHealEnabled   then startAutoHeal()             end
+    if killAuraEnabled then
+        task.wait(0.2)
+        killAuraApplyReach()
+    end
     char.ChildAdded:Connect(function(child)
-        if child:IsA("Tool") and swordReachEnabled then
-            task.wait(0.1); setSwordReach(true)
+        if child:IsA("Tool") then
+            task.wait(0.1)
+            if swordReachEnabled then setSwordReach(true) end
+            if killAuraEnabled    then killAuraApplyReach() end
         end
     end)
 end)
@@ -1764,6 +1916,6 @@ Window:SelectTab(Tabs.Combat)
 
 Fluent:Notify({
     Title    = "[☢NUKE!] 🔨 Build and Battle + Loomian",
-    Content  = "Loaded — Combat (Eternal + Loop Void) • Movement (Fly v1 + v2) • Tools • Loomian • Scripts • Player • Settings",
+    Content  = "Loaded — Combat (Eternal + Loop Void + Kill Aura) • Movement (Fly v1 + v2) • Tools • Loomian • Scripts • Player • Settings",
     Duration = 5
 })
