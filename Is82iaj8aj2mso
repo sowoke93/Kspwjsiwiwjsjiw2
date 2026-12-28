@@ -992,10 +992,10 @@ local flightToggle
 flightToggle = Tabs.Movement:AddToggle("Fly", {
     Title = "Fly (WASD / Space / LShift — F toggles)",
     Default = false,
-    Callback = function(v) if v then startFlight() else stopFlight() end end,
+    Callback = function(v) if v then startFly() else stopFly() end end,
 })
-Tabs.Movement:AddSlider("FlightSpeed", {
-    Title = "Flight Speed", Default = 50, Min = 20, Max = 200, Rounding = 0,
+Tabs.Movement:AddSlider("FlySpeed", {
+    Title = "Fly Speed", Default = 50, Min = 20, Max = 200, Rounding = 0,
     Callback = function(v) flightSpeed = v end,
 })
 local noclipToggle
