@@ -43,7 +43,7 @@ end
 
 local Window = Fluent:CreateWindow({
     Title       = "[☢NUKE!] 🔨 Build and Battle!",
-    SubTitle    = "gomolji93• Merged",
+    SubTitle    = "gomolji93• Merged + Void",
     TabWidth    = 160,
     Size        = UDim2.fromOffset(620, 560),
     Acrylic     = false,
@@ -989,8 +989,8 @@ Tabs.Movement:AddSlider("JumpPower", {
     Callback = function(v) currentJumpPower = v; applyMovement() end,
 })
 local flightToggle
-flightToggle = Tabs.Movement:AddToggle("Flight", {
-    Title = "Flight (WASD / Space / LShift — F toggles)",
+flightToggle = Tabs.Movement:AddToggle("Fly", {
+    Title = "Fly (WASD / Space / LShift — F toggles)",
     Default = false,
     Callback = function(v) if v then startFlight() else stopFlight() end end,
 })
