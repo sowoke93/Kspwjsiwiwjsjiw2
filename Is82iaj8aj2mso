@@ -1,6 +1,7 @@
 --=====================================================================
 --  Linhmchub ULTIMATE — NUKE + Loomian + Scripts Launcher + Loop Void
 --  Single window • Fluent UI • Android/PC • No key
+--  (Fly v2 added • Fight features removed)
 --=====================================================================
 
 if type(getgenv) == "function" then
@@ -43,7 +44,7 @@ end
 
 local Window = Fluent:CreateWindow({
     Title       = "[☢NUKE!] 🔨 Build and Battle!",
-    SubTitle    = "gomolji93• Merged",
+    SubTitle    = "gomolji93• Merged + Void",
     TabWidth    = 160,
     Size        = UDim2.fromOffset(620, 560),
     Acrylic     = false,
@@ -233,6 +234,10 @@ local currentJumpPower    = 50
 local flying              = false
 local flightSpeed         = 50
 local flightConnection
+local flyV2Enabled        = false
+local flyV2Speed          = 50
+local flyV2Connection
+local flyV2CurrentVel     = Vector3.zero
 local noclipEnabled       = false
 local infiniteJumpEnabled = false
 local swordReachEnabled   = false
@@ -245,10 +250,6 @@ local autoHealEnabled     = false
 local originalHandleSizes = {}
 local godConnection
 local healLoopRunning     = false
-local killAuraEnabled     = false
-local killAuraRange       = 15
-local loopKillEnabled     = false
-local loopKillTarget      = ""
 local blueTapEnabled      = false
 local blueTapDelay        = 0.1
 local blueTapRunning      = false
@@ -312,6 +313,43 @@ local function startFlight()
         if UIS:IsKeyDown(Enum.KeyCode.Space)     then dir += Vector3.yAxis          end
         if UIS:IsKeyDown(Enum.KeyCode.LeftShift) then dir -= Vector3.yAxis          end
         root.AssemblyLinearVelocity = dir.Magnitude > 0 and dir.Unit * flightSpeed or Vector3.zero
+    end)
+end
+
+-- -------- FLY V2 (smooth, acceleration-based) --------
+local function stopFlyV2()
+    flyV2Enabled = false
+    if flyV2Connection then flyV2Connection:Disconnect(); flyV2Connection = nil end
+    local root = getRoot()
+    if root then root.AssemblyLinearVelocity = Vector3.zero end
+    local hum = getHumanoid()
+    if hum then hum.PlatformStand = false end
+    flyV2CurrentVel = Vector3.zero
+end
+
+local function startFlyV2()
+    stopFlyV2()
+    local root = getRoot()
+    local hum  = getHumanoid()
+    if not root or not hum then return end
+    flyV2Enabled    = true
+    flyV2CurrentVel = Vector3.zero
+    hum.PlatformStand = true
+
+    flyV2Connection = RunService.Heartbeat:Connect(function(dt)
+        if not flyV2Enabled or not root.Parent then stopFlyV2(); return end
+        local cam = Workspace.CurrentCamera
+        local dir = Vector3.zero
+        if UIS:IsKeyDown(Enum.KeyCode.W)         then dir += cam.CFrame.LookVector  end
+        if UIS:IsKeyDown(Enum.KeyCode.S)         then dir -= cam.CFrame.LookVector  end
+        if UIS:IsKeyDown(Enum.KeyCode.A)         then dir -= cam.CFrame.RightVector end
+        if UIS:IsKeyDown(Enum.KeyCode.D)         then dir += cam.CFrame.RightVector end
+        if UIS:IsKeyDown(Enum.KeyCode.Space)     then dir += Vector3.yAxis          end
+        if UIS:IsKeyDown(Enum.KeyCode.LeftShift) then dir -= Vector3.yAxis          end
+
+        local target = dir.Magnitude > 0 and dir.Unit * flyV2Speed or Vector3.zero
+        flyV2CurrentVel = flyV2CurrentVel:Lerp(target, math.min(1, dt * 10))
+        root.AssemblyLinearVelocity = flyV2CurrentVel
     end)
 end
 
@@ -854,88 +892,8 @@ task.spawn(function()
 end)
 
 --=============================================================
---  COMBAT TAB
+--  COMBAT TAB (Kill Aura / Loop Kill REMOVED — NUKE only)
 --=============================================================
-Tabs.Combat:AddToggle("KillAuraToggle", {
-    Title = "Kill Aura (Reach)",
-    Description = "Auto-activates tool on nearby players",
-    Default = false,
-    Callback = function(v) killAuraEnabled = v end,
-})
-Tabs.Combat:AddSlider("KillAuraRange", {
-    Title = "Reach Range", Default = 15, Min = 5, Max = 50, Rounding = 1,
-    Callback = function(v) killAuraRange = v end,
-})
-RunService.RenderStepped:Connect(function()
-    if not killAuraEnabled then return end
-    local ok, err = pcall(function()
-        local char = getCharacter()
-        local tool = char and char:FindFirstChildOfClass("Tool")
-        local handle = tool and tool:FindFirstChild("Handle")
-        if not handle then return end
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if plr ~= Player then
-                local v = plr.Character
-                local hum = v and v:FindFirstChildOfClass("Humanoid")
-                local hrp = v and v:FindFirstChild("HumanoidRootPart")
-                if hum and hum.Health > 0 and hrp
-                    and Player:DistanceFromCharacter(hrp.Position) <= killAuraRange then
-                    tool:Activate()
-                    for _, part in ipairs(v:GetChildren()) do
-                        if part:IsA("BasePart") then
-                            safeFireTouch(handle, part, 0)
-                            safeFireTouch(handle, part, 1)
-                        end
-                    end
-                end
-            end
-        end
-    end)
-    if not ok then reportError("KillAura", err) end
-end)
-
-Tabs.Combat:AddInput("LoopKillInput", {
-    Title = "Target Username",
-    Description = "Name or display name of the player to loop-kill",
-    Default = "", Placeholder = "Username / DisplayName",
-    Numeric = false, Finished = false,
-    Callback = function(v) loopKillTarget = v end,
-})
-Tabs.Combat:AddToggle("LoopKillToggle", {
-    Title = "Loop Kill Username",
-    Description = "Continuously activate tool on the target",
-    Default = false,
-    Callback = function(v) loopKillEnabled = v end,
-})
-RunService.RenderStepped:Connect(function()
-    if not loopKillEnabled or loopKillTarget == "" then return end
-    local ok, err = pcall(function()
-        local target
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if plr ~= Player and
-               (plr.Name:lower() == loopKillTarget:lower()
-                or plr.DisplayName:lower() == loopKillTarget:lower()) then
-                target = plr; break
-            end
-        end
-        local v = target and target.Character
-        local hum = v and v:FindFirstChildOfClass("Humanoid")
-        if not (hum and hum.Health > 0) then return end
-        local char = getCharacter()
-        local tool = char and char:FindFirstChildOfClass("Tool")
-        local handle = tool and tool:FindFirstChild("Handle")
-        if not handle then return end
-        tool:Activate()
-        for _, part in ipairs(v:GetChildren()) do
-            if part:IsA("BasePart") then
-                safeFireTouch(handle, part, 0)
-                safeFireTouch(handle, part, 1)
-            end
-        end
-    end)
-    if not ok then reportError("LoopKill", err) end
-end)
-
 Tabs.Combat:AddToggle("EternalToggle", {
     Title = "☠ Eternal Hang",
     Description = "Auto-hang players on respawn (StampAsset combo)",
@@ -989,15 +947,28 @@ Tabs.Movement:AddSlider("JumpPower", {
     Callback = function(v) currentJumpPower = v; applyMovement() end,
 })
 local flightToggle
-flightToggle = Tabs.Movement:AddToggle("Fly", {
-    Title = "Fly (WASD / Space / LShift — F toggles)",
+flightToggle = Tabs.Movement:AddToggle("Flight", {
+    Title = "Flight (WASD / Space / LShift — F toggles)",
     Default = false,
-    Callback = function(v) if v then startFly() else stopFly() end end,
+    Callback = function(v) if v then startFlight() else stopFlight() end end,
 })
-Tabs.Movement:AddSlider("FlySpeed", {
-    Title = "Fly Speed", Default = 50, Min = 20, Max = 200, Rounding = 0,
+Tabs.Movement:AddSlider("FlightSpeed", {
+    Title = "Flight Speed", Default = 50, Min = 20, Max = 200, Rounding = 0,
     Callback = function(v) flightSpeed = v end,
 })
+
+local flyV2Toggle
+flyV2Toggle = Tabs.Movement:AddToggle("FlyV2", {
+    Title = "✈ Fly v2 (smooth)",
+    Description = "Acceleration-based flight — WASD / Space / LShift",
+    Default = false,
+    Callback = function(v) if v then startFlyV2() else stopFlyV2() end end,
+})
+Tabs.Movement:AddSlider("FlyV2Speed", {
+    Title = "Fly v2 Speed", Default = 50, Min = 20, Max = 200, Rounding = 0,
+    Callback = function(v) flyV2Speed = v end,
+})
+
 local noclipToggle
 noclipToggle = Tabs.Movement:AddToggle("Noclip", {
     Title = "Noclip", Default = false,
@@ -1309,7 +1280,7 @@ local function runScript(url, name)
         end
         Fluent:Notify({ Title = "Loading", Content = name, Duration = 2 })
         if destroyHubOnLaunch then
-            stopFlight(); stopLagging(); stopAutoHeal(); stopBlueTap()
+            stopFlight(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
             isEternal = false; loopVoidEnabled = false
             pcall(function() Fluent:Destroy() end)
         end
@@ -1446,14 +1417,16 @@ Tabs.Settings:AddButton({
     Title = "Force Stop Flight",
     Callback = function()
         stopFlight()
+        stopFlyV2()
         if flightToggle then flightToggle:SetValue(false) end
+        if flyV2Toggle then flyV2Toggle:SetValue(false) end
         Fluent:Notify({ Title = "Flight", Content = "Stopped", Duration = 3 })
     end })
 
 Tabs.Settings:AddButton({
     Title = "Stop All Loops",
     Callback = function()
-        stopFlight(); stopLagging(); stopAutoHeal(); stopBlueTap()
+        stopFlight(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
         isEternal       = false
         loopVoidEnabled = false
         Fluent:Notify({ Title = "Stop All", Content = "All loops stopped", Duration = 3 })
@@ -1463,7 +1436,7 @@ Tabs.Settings:AddButton({
     Title = "Destroy GUI",
     Description = "Unload everything",
     Callback = function()
-        stopFlight(); stopLagging(); stopAutoHeal(); stopBlueTap()
+        stopFlight(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
         isEternal       = false
         loopVoidEnabled = false
         pcall(function() Fluent:Destroy() end)
@@ -1473,7 +1446,7 @@ Tabs.Settings:AddButton({
     Title = "🔃 Reload Hub",
     Description = "Recharge ce script sans quitter le jeu",
     Callback = function()
-        stopFlight(); stopLagging(); stopAutoHeal(); stopBlueTap()
+        stopFlight(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
         isEternal = false; loopVoidEnabled = false
         local url = (type(getgenv) == "function" and getgenv().scriptUrl) or ""
         if isPlaceholderURL(url) then
@@ -1588,11 +1561,12 @@ Player.CharacterAdded:Connect(function(char)
     hookHumanoid(char:FindFirstChildOfClass("Humanoid"))
     applyMovement()
     if flying            then stopFlight(); startFlight() end
-    if noclipEnabled     then setNoclip(true)          end
-    if laggingEnabled    then startLagging()            end
-    if godModeEnabled    then setGodMode(true)          end
-    if swordReachEnabled then setSwordReach(true)      end
-    if autoHealEnabled   then startAutoHeal()           end
+    if flyV2Enabled      then stopFlyV2();  startFlyV2()  end
+    if noclipEnabled     then setNoclip(true)             end
+    if laggingEnabled    then startLagging()              end
+    if godModeEnabled    then setGodMode(true)            end
+    if swordReachEnabled then setSwordReach(true)         end
+    if autoHealEnabled   then startAutoHeal()             end
     char.ChildAdded:Connect(function(child)
         if child:IsA("Tool") and swordReachEnabled then
             task.wait(0.1); setSwordReach(true)
@@ -1790,6 +1764,6 @@ Window:SelectTab(Tabs.Combat)
 
 Fluent:Notify({
     Title    = "[☢NUKE!] 🔨 Build and Battle + Loomian",
-    Content  = "Loaded — Combat (Eternal + Loop Void) • Tools • Loomian • Scripts • Player • Settings",
+    Content  = "Loaded — Combat (Eternal + Loop Void) • Movement (Fly v1 + v2) • Tools • Loomian • Scripts • Player • Settings",
     Duration = 5
 })
