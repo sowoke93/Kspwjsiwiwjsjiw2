@@ -44,7 +44,7 @@ end
 
 local Window = Fluent:CreateWindow({
     Title       = "[☢NUKE!] 🔨 Build and Battle!",
-    SubTitle    = "gomolji93• Merged + Void",
+    SubTitle    = "gomolji93• Merged",
     TabWidth    = 160,
     Size        = UDim2.fromOffset(620, 560),
     Acrylic     = false,
@@ -947,19 +947,19 @@ Tabs.Movement:AddSlider("JumpPower", {
     Callback = function(v) currentJumpPower = v; applyMovement() end,
 })
 local flightToggle
-flightToggle = Tabs.Movement:AddToggle("Flight", {
-    Title = "Flight (WASD / Space / LShift — F toggles)",
+flightToggle = Tabs.Movement:AddToggle("Fly", {
+    Title = "Fly Error (WASD / Space / LShift — F toggles)",
     Default = false,
-    Callback = function(v) if v then startFlight() else stopFlight() end end,
+    Callback = function(v) if v then startFly() else stopFly() end end,
 })
 Tabs.Movement:AddSlider("FlightSpeed", {
-    Title = "Flight Speed", Default = 50, Min = 20, Max = 200, Rounding = 0,
-    Callback = function(v) flightSpeed = v end,
+    Title = "Fly Speed", Default = 50, Min = 20, Max = 200, Rounding = 0,
+    Callback = function(v) flySpeed = v end,
 })
 
 local flyV2Toggle
 flyV2Toggle = Tabs.Movement:AddToggle("FlyV2", {
-    Title = "✈ Fly v2 (smooth)",
+    Title = " Fly v2 (smooth)",
     Description = "Acceleration-based flight — WASD / Space / LShift",
     Default = false,
     Callback = function(v) if v then startFlyV2() else stopFlyV2() end end,
