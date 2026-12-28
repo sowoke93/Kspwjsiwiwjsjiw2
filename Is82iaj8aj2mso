@@ -1,9 +1,9 @@
 --=====================================================================
---  Linhmchub ULTIMATE — NUKE + Loomian + Scripts Launcher
+--  Linhmchub ULTIMATE — NUKE + Loomian + Scripts Launcher + Loop Void
 --  Single window • Fluent UI • Android/PC • No key
 --=====================================================================
 
-if getgenv then
+if type(getgenv) == "function" then
     getgenv().scriptUrl = "https://pastebin.com/raw/WtHGPydH"
 end
 
@@ -23,7 +23,7 @@ local HAS_TOUCH    = UIS.TouchEnabled
 local HAS_KEYBOARD = UIS.KeyboardEnabled
 local IS_MOBILE    = HAS_TOUCH and not HAS_KEYBOARD
 
-local BlackList = {""}
+local BlackList = {}
 for _, name in pairs(BlackList) do
     if Player.Name:lower() == name:lower() then
         Player:Kick("Votre appareil n'est pas compatible avec ce script")
@@ -31,13 +31,19 @@ for _, name in pairs(BlackList) do
     end
 end
 
-local Fluent = loadstring(game:HttpGet(
-    "https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"
-))()
+local _okFluent, Fluent = pcall(function()
+    return loadstring(game:HttpGet(
+        "https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"
+    ))()
+end)
+if not _okFluent or not Fluent then
+    warn("[Linhmchub] Impossible de charger Fluent UI (GitHub inaccessible).")
+    return
+end
 
 local Window = Fluent:CreateWindow({
     Title       = "[☢NUKE!] 🔨 Build and Battle!",
-    SubTitle    = "gomolji93• Merged",
+    SubTitle    = "gomolji93• Merged + Void",
     TabWidth    = 160,
     Size        = UDim2.fromOffset(620, 560),
     Acrylic     = false,
@@ -57,13 +63,15 @@ local Tabs = {
 }
 
 --=============================================================
---  ETERNAL HANG — state + functions (merged into Combat tab)
+--  NUKE — state + functions (Eternal Hang + Loop Void)
 --=============================================================
 local Remotes    = ReplicatedStorage:FindFirstChild("Remotes")
 local StampAsset = Remotes and Remotes:FindFirstChild("StampAsset")
 local LPlate, ActiveParts
-local MSpikes    = {}
-local isEternal  = false
+local MSpikes           = {}
+local isEternal         = false
+local loopVoidEnabled   = false
+local loopVoidTarget    = ""
 
 local function refreshPlate()
     LPlate, ActiveParts = nil, nil
@@ -102,6 +110,7 @@ Workspace.ChildAdded:Connect(function(c)
     if c.Name == "Plates" then task.wait(1); hookActiveParts() end
 end)
 
+-- -------- ETERNAL HANG --------
 local function executeHang(targetPlayer)
     if not targetPlayer or targetPlayer == Player then return end
     if not StampAsset then return end
@@ -153,6 +162,28 @@ end
 
 for _, p in ipairs(Players:GetPlayers()) do monitorEternalPlayer(p) end
 Players.PlayerAdded:Connect(monitorEternalPlayer)
+
+-- -------- LOOP VOID (9e9) --------
+local function executeVoid(targetPlayer)
+    if not targetPlayer or targetPlayer == Player then return end
+    if not StampAsset then return end
+    if not LPlate then refreshPlate() end
+    if not LPlate then return end
+
+    local char = targetPlayer.Character
+    local hrp  = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    pcall(function()
+        StampAsset:InvokeServer(
+            41324885,
+            LPlate.CFrame - Vector3.new(0, 9e9, 0),
+            "{99ab22df-ca29-4143-a2fd-0a1b79db78c2}",
+            {hrp},
+            0
+        )
+    end)
+end
 
 --=============================================================
 --  Cooldowns / Errors / Helpers
@@ -470,6 +501,9 @@ end
 local function stopBlueTap() blueTapEnabled = false; blueTapRunning = false end
 
 local function findP()
+    if type(debug) ~= "table" or type(debug.getupvalues) ~= "function" then
+        return nil
+    end
     local ok, registry = pcall(function() return debug.getregistry() end)
     if not ok or type(registry) ~= "table" then return nil end
     local count = 0
@@ -702,6 +736,35 @@ local function skipTrainerText()
     })
 end
 
+--=============================================================
+--  LOOP VOID THREAD
+--=============================================================
+task.spawn(function()
+    while true do
+        local ok, err = pcall(function()
+            if loopVoidEnabled then
+                if not LPlate then refreshPlate() end
+                if LPlate then
+                    local needle = loopVoidTarget:lower()
+                    if needle ~= "" then
+                        for _, plr in ipairs(Players:GetPlayers()) do
+                            if plr ~= Player then
+                                local nameMatch = plr.Name:lower():find(needle, 1, true)
+                                local dispMatch = plr.DisplayName:lower():find(needle, 1, true)
+                                if needle == "all" or nameMatch or dispMatch then
+                                    executeVoid(plr)
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end)
+        if not ok then reportError("LoopVoid", err) end
+        task.wait(loopVoidEnabled and 0.2 or 0.5)
+    end
+end)
+
 task.spawn(function()
     while true do
         local ok, err = pcall(function()
@@ -873,7 +936,6 @@ RunService.RenderStepped:Connect(function()
     if not ok then reportError("LoopKill", err) end
 end)
 
--- ⭐ MERGED: Eternal Hang toggle
 Tabs.Combat:AddToggle("EternalToggle", {
     Title = "☠ Eternal Hang",
     Description = "Auto-hang players on respawn (StampAsset combo)",
@@ -885,6 +947,32 @@ Tabs.Combat:AddToggle("EternalToggle", {
             for _, p in ipairs(Players:GetPlayers()) do
                 if p ~= Player then executeHang(p) end
             end
+        end
+    end,
+})
+
+Tabs.Combat:AddInput("LoopVoidInput", {
+    Title = "Void Target Username",
+    Description = "Name / DisplayName, or 'all' for everyone",
+    Default = "",
+    Placeholder = "Username / all",
+    Numeric = false,
+    Finished = false,
+    Callback = function(v) loopVoidTarget = v end,
+})
+Tabs.Combat:AddToggle("LoopVoidToggle", {
+    Title = "☠ Loop Void (9e9)",
+    Description = "Continuously void-pulls the target below the map",
+    Default = false,
+    Callback = function(v)
+        loopVoidEnabled = v
+        if v then
+            if not LPlate then refreshPlate() end
+            Fluent:Notify({
+                Title = "Loop Void",
+                Content = "Started — target: " .. (loopVoidTarget == "" and "(empty)" or loopVoidTarget),
+                Duration = 3,
+            })
         end
     end,
 })
@@ -1222,6 +1310,7 @@ local function runScript(url, name)
         Fluent:Notify({ Title = "Loading", Content = name, Duration = 2 })
         if destroyHubOnLaunch then
             stopFlight(); stopLagging(); stopAutoHeal(); stopBlueTap()
+            isEternal = false; loopVoidEnabled = false
             pcall(function() Fluent:Destroy() end)
         end
         task.defer(function()
@@ -1365,7 +1454,8 @@ Tabs.Settings:AddButton({
     Title = "Stop All Loops",
     Callback = function()
         stopFlight(); stopLagging(); stopAutoHeal(); stopBlueTap()
-        isEternal = false
+        isEternal       = false
+        loopVoidEnabled = false
         Fluent:Notify({ Title = "Stop All", Content = "All loops stopped", Duration = 3 })
     end })
 
@@ -1374,7 +1464,8 @@ Tabs.Settings:AddButton({
     Description = "Unload everything",
     Callback = function()
         stopFlight(); stopLagging(); stopAutoHeal(); stopBlueTap()
-        isEternal = false
+        isEternal       = false
+        loopVoidEnabled = false
         pcall(function() Fluent:Destroy() end)
     end })
 
@@ -1383,7 +1474,8 @@ Tabs.Settings:AddButton({
     Description = "Recharge ce script sans quitter le jeu",
     Callback = function()
         stopFlight(); stopLagging(); stopAutoHeal(); stopBlueTap()
-        local url = (getgenv and getgenv().scriptUrl) or ""
+        isEternal = false; loopVoidEnabled = false
+        local url = (type(getgenv) == "function" and getgenv().scriptUrl) or ""
         if isPlaceholderURL(url) then
             Fluent:Notify({
                 Title = "Reload Hub",
@@ -1694,10 +1786,10 @@ task.spawn(function()
 end)
 
 installBattleSkipHooks()
-Window:SelectTab(1)
+Window:SelectTab(Tabs.Combat)
 
 Fluent:Notify({
     Title    = "[☢NUKE!] 🔨 Build and Battle + Loomian",
-    Content  = "Loaded — Combat (incl. Eternal) • Tools • Loomian • Scripts • Player • Settings",
-    Duration = 5,
+    Content  = "Loaded — Combat (Eternal + Loop Void) • Tools • Loomian • Scripts • Player • Settings",
+    Duration = 5
 })
