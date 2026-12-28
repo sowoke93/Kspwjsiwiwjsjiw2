@@ -989,8 +989,8 @@ Tabs.Movement:AddSlider("JumpPower", {
     Callback = function(v) currentJumpPower = v; applyMovement() end,
 })
 local flightToggle
-flightToggle = Tabs.Movement:AddToggle("Fly", {
-    Title = "Fly (Window /  /  — F )",
+flightToggle = Tabs.Movement:AddToggle("fight", {
+    Title = "fight (Window / f /  —  )",
     Default = false,
     Callback = function(v) if v then startFlight() else stopFlight() end end,
 })
