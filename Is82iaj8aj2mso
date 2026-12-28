@@ -1258,7 +1258,7 @@ UIS.InputBegan:Connect(function(input, processed)
 end)
 Tabs.Teleport:AddParagraph({
     Title = "Click Teleport",
-    Content = "Hold Left Control + Left Click to teleport.",
+    Content = "Teleported.",
 })
 local gotoInput = Tabs.Teleport:AddInput("GotoUsername", {
     Title = "Username", Default = "", Placeholder = "Enter username...",
@@ -1320,7 +1320,7 @@ Tabs.Teleport:AddButton({
     end,
 })
 Tabs.Teleport:AddButton({
-    Title = "🏠 Set Home",
+    Title = " Set Home",
     Callback = function()
         local hrp = getRoot()
         if hrp then
@@ -1330,7 +1330,7 @@ Tabs.Teleport:AddButton({
     end,
 })
 Tabs.Teleport:AddButton({
-    Title = "🏠 Go Home",
+    Title = " Go Home",
     Callback = function()
         if not homeCFrame then
             Fluent:Notify({ Title = "Home", Content = "No home saved.", Duration = 2 }); return
