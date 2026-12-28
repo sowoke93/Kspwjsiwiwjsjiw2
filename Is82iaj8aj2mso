@@ -43,7 +43,7 @@ end
 
 local Window = Fluent:CreateWindow({
     Title       = "[☢NUKE!] 🔨 Build and Battle!",
-    SubTitle    = "gomolji93• Merged + Void",
+    SubTitle    = "gomolji93• Merged",
     TabWidth    = 160,
     Size        = UDim2.fromOffset(620, 560),
     Acrylic     = false,
