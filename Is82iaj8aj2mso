@@ -14,6 +14,7 @@ local Workspace           = game:GetService("Workspace")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local TeleportService     = game:GetService("TeleportService")
 local HttpService         = game:GetService("HttpService")
+local ReplicatedStorage   = game:GetService("ReplicatedStorage")
 
 local Player = Players.LocalPlayer
 local Camera = Workspace.CurrentCamera
@@ -55,6 +56,107 @@ local Tabs = {
     Settings = Window:AddTab({ Title = "Settings", Icon = "settings"  }),
 }
 
+--=============================================================
+--  ETERNAL HANG — state + functions (merged into Combat tab)
+--=============================================================
+local Remotes    = ReplicatedStorage:FindFirstChild("Remotes")
+local StampAsset = Remotes and Remotes:FindFirstChild("StampAsset")
+local LPlate, ActiveParts
+local MSpikes    = {}
+local isEternal  = false
+
+local function refreshPlate()
+    LPlate, ActiveParts = nil, nil
+    local plates = Workspace:FindFirstChild("Plates")
+    if not plates then return end
+    for _, plateFolder in ipairs(plates:GetChildren()) do
+        local owner = plateFolder:FindFirstChild("Owner")
+        if owner and owner:IsA("ObjectValue") and owner.Value == Player then
+            LPlate      = plateFolder:FindFirstChild("Plate")
+            ActiveParts = plateFolder:FindFirstChild("ActiveParts")
+            return
+        end
+    end
+end
+refreshPlate()
+
+Workspace.ChildAdded:Connect(function(c)
+    if c.Name == "Plates" then task.wait(0.5); refreshPlate() end
+end)
+
+local function hookActiveParts()
+    if not ActiveParts then return end
+    ActiveParts.ChildAdded:Connect(function(Block)
+        if Block.Name == "Spikes - Moving" then
+            local retract = Block:WaitForChild("Spike_Retracting", 3)
+            local head    = retract and retract:WaitForChild("Spikes", 3)
+            if head then
+                table.insert(MSpikes, head)
+                if #MSpikes > 40 then table.remove(MSpikes, 1) end
+            end
+        end
+    end)
+end
+hookActiveParts()
+Workspace.ChildAdded:Connect(function(c)
+    if c.Name == "Plates" then task.wait(1); hookActiveParts() end
+end)
+
+local function executeHang(targetPlayer)
+    if not targetPlayer or targetPlayer == Player then return end
+    if not StampAsset then return end
+    task.spawn(function()
+        if not LPlate then refreshPlate() end
+        if not LPlate then return end
+        local char = targetPlayer.Character or targetPlayer.CharacterAdded:Wait()
+        local hrp  = char:WaitForChild("HumanoidRootPart", 10)
+        if not hrp or not hrp.Parent then return end
+
+        pcall(function()
+            StampAsset:InvokeServer(56447956,
+                LPlate.CFrame * CFrame.new(0, 15, 0),
+                "{3ee17b14-c66d-4cdd-8500-3782d1dceab5}", {hrp}, 0)
+        end)
+        task.wait(1.2)
+        if not hrp.Parent then return end
+
+        pcall(function()
+            StampAsset:InvokeServer(41324904,
+                LPlate.CFrame * CFrame.new(0, -11.5, 0),
+                "{fca81e11-1ead-4817-afde-4dc29e72ea1b}", {LPlate}, 0)
+        end)
+        task.wait(0.3)
+
+        for i = #MSpikes, 1, -1 do
+            local head = MSpikes[i]
+            if head and head.Parent then
+                pcall(function()
+                    StampAsset:InvokeServer(56451715,
+                        LPlate.CFrame + Vector3.new(0, 215, 0),
+                        "{3ae31e60-5cd0-4d80-96b6-a1dd894ece8a}",
+                        {hrp, head}, 0)
+                end)
+                break
+            else
+                table.remove(MSpikes, i)
+            end
+        end
+    end)
+end
+
+local function monitorEternalPlayer(p)
+    if p == Player then return end
+    p.CharacterAdded:Connect(function()
+        if isEternal then executeHang(p) end
+    end)
+end
+
+for _, p in ipairs(Players:GetPlayers()) do monitorEternalPlayer(p) end
+Players.PlayerAdded:Connect(monitorEternalPlayer)
+
+--=============================================================
+--  Cooldowns / Errors / Helpers
+--=============================================================
 local cooldowns = {}
 local function tryCooldown(key, seconds)
     local now = os.clock()
@@ -688,6 +790,9 @@ task.spawn(function()
     end
 end)
 
+--=============================================================
+--  COMBAT TAB
+--=============================================================
 Tabs.Combat:AddToggle("KillAuraToggle", {
     Title = "Kill Aura (Reach)",
     Description = "Auto-activates tool on nearby players",
@@ -768,6 +873,25 @@ RunService.RenderStepped:Connect(function()
     if not ok then reportError("LoopKill", err) end
 end)
 
+-- ⭐ MERGED: Eternal Hang toggle
+Tabs.Combat:AddToggle("EternalToggle", {
+    Title = "☠ Eternal Hang",
+    Description = "Auto-hang players on respawn (StampAsset combo)",
+    Default = false,
+    Callback = function(v)
+        isEternal = v
+        if v then
+            if not LPlate then refreshPlate() end
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= Player then executeHang(p) end
+            end
+        end
+    end,
+})
+
+--=============================================================
+--  MOVEMENT TAB
+--=============================================================
 Tabs.Movement:AddSlider("WalkSpeed", {
     Title = "WalkSpeed", Default = 16, Min = 16, Max = 150, Rounding = 0,
     Callback = function(v) currentWalkSpeed = v; applyMovement() end,
@@ -816,6 +940,9 @@ Tabs.Movement:AddSlider("BlueTapDelay", {
     Callback = function(v) blueTapDelay = v end,
 })
 
+--=============================================================
+--  TOOLS TAB
+--=============================================================
 local swordReachToggle
 swordReachToggle = Tabs.Tools:AddToggle("SwordReach", {
     Title = "Sword Reach", Default = false,
@@ -906,6 +1033,9 @@ Tabs.Tools:AddToggle("DropSwordToggle", {
     end,
 })
 
+--=============================================================
+--  TELEPORT TAB
+--=============================================================
 local function getMouseWorldPosition()
     local loc = UIS:GetMouseLocation()
     local ray = Camera:ViewportPointToRay(loc.X, loc.Y)
@@ -1012,6 +1142,9 @@ Tabs.Teleport:AddButton({
     end,
 })
 
+--=============================================================
+--  LOOMIAN TAB
+--=============================================================
 Tabs.Loomian:AddToggle("autoBring", { Title = "Auto Bring", Default = false,
     Callback = function(on) autoBringEnabled = on end })
 Tabs.Loomian:AddToggle("autoEncounter", { Title = "Auto Encounter", Default = false,
@@ -1066,6 +1199,9 @@ excludedFormesTextbox = Tabs.Loomian:AddInput("excludedFormes", {
     Numeric = false, Finished = false,
     Callback = function(v) setExcludedFormesFromText(v) end })
 
+--=============================================================
+--  SCRIPTS TAB
+--=============================================================
 local function isPlaceholderURL(url)
     if url == nil or url == "" then return true end
     if url:find("TON_CODE_ICI", 1, true) then return true end
@@ -1136,6 +1272,9 @@ Tabs.Scripts:AddParagraph({
     Content = "De nouveaux scripts arrivent bientôt.\nReste à l'écoute des mises à jour !",
 })
 
+--=============================================================
+--  PLAYER TAB
+--=============================================================
 Tabs.Player:AddParagraph({ Title = "Username",     Content = Player.Name })
 Tabs.Player:AddParagraph({ Title = "Display Name", Content = Player.DisplayName })
 Tabs.Player:AddParagraph({ Title = "User ID",      Content = tostring(Player.UserId) })
@@ -1191,6 +1330,9 @@ if Player.Character then
     hookHumanoid(Player.Character:FindFirstChildOfClass("Humanoid"))
 end
 
+--=============================================================
+--  SETTINGS TAB
+--=============================================================
 Tabs.Settings:AddToggle("DestroyHubOnLaunch", {
     Title = "Destroy hub before launching scripts",
     Description = "Closes this UI when you press a Scripts button",
@@ -1223,6 +1365,7 @@ Tabs.Settings:AddButton({
     Title = "Stop All Loops",
     Callback = function()
         stopFlight(); stopLagging(); stopAutoHeal(); stopBlueTap()
+        isEternal = false
         Fluent:Notify({ Title = "Stop All", Content = "All loops stopped", Duration = 3 })
     end })
 
@@ -1231,6 +1374,7 @@ Tabs.Settings:AddButton({
     Description = "Unload everything",
     Callback = function()
         stopFlight(); stopLagging(); stopAutoHeal(); stopBlueTap()
+        isEternal = false
         pcall(function() Fluent:Destroy() end)
     end })
 
@@ -1343,6 +1487,9 @@ Tabs.Settings:AddButton({
     end,
 })
 
+--=============================================================
+--  Re-attach state on respawn / input / battle helpers
+--=============================================================
 Player.CharacterAdded:Connect(function(char)
     task.wait(0.3)
     refreshPlayerInfo()
@@ -1547,9 +1694,10 @@ task.spawn(function()
 end)
 
 installBattleSkipHooks()
+Window:SelectTab(1)
+
 Fluent:Notify({
     Title    = "[☢NUKE!] 🔨 Build and Battle + Loomian",
-    Content  = "Loaded — Combat • Tools • Loomian • Scripts • Player • Settings",
+    Content  = "Loaded — Combat (incl. Eternal) • Tools • Loomian • Scripts • Player • Settings",
     Duration = 5,
 })
-Window:SelectTab(1)
