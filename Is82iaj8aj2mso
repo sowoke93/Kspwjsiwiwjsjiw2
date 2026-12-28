@@ -298,15 +298,15 @@ local function applyMovement()
     end
 end
 
-local function stopFlight()
+local function stopFly()
     flying = false
-    if flightConnection then flightConnection:Disconnect(); flightConnection = nil end
+    if flightConnection then flyConnection:Disconnect(); flyConnection = nil end
     local root = getRoot(); local hum = getHumanoid()
     if root then root.AssemblyLinearVelocity = Vector3.zero end
     if hum  then hum.PlatformStand = false end
 end
 
-local function startFlight()
+local function startFly()
     local root = getRoot(); local hum = getHumanoid()
     if not root or not hum then return end
     flying = true
@@ -1054,7 +1054,7 @@ Tabs.Combat:AddToggle("LoopVoidToggle", {
 })
 
 Tabs.Combat:AddToggle("KillAuraReachToggle", {
-    Title       = "⚔ Kill Aura Reach",
+    Title       = " Kill Aura Reach",
     Description = "Auto-attack nearby players with extended sword reach",
     Default     = false,
     Callback    = function(v)
@@ -1090,11 +1090,11 @@ Tabs.Movement:AddSlider("JumpPower", {
 })
 local flightToggle
 flightToggle = Tabs.Movement:AddToggle("Fly", {
-    Title = "Fly (WASD / Space / LShift — F toggles)",
+    Title = "Fly Error (WASD / Space / LShift — F toggles)",
     Default = false,
-    Callback = function(v) if v then startFlight() else stopFlight() end end,
+    Callback = function(v) if v then startFly() else stopFly() end end,
 })
-Tabs.Movement:AddSlider("FlightSpeed", {
+Tabs.Movement:AddSlider("FlySpeed", {
     Title = "Fly Speed", Default = 50, Min = 20, Max = 200, Rounding = 0,
     Callback = function(v) flightSpeed = v end,
 })
