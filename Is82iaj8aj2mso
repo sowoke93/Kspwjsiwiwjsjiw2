@@ -1,7 +1,7 @@
 --=====================================================================
 --  Linhmchub ULTIMATE — NUKE + Loomian + Scripts Launcher + Loop Void
 --  Single window • Fluent UI • Android/PC • No key
---  (Fly v2 + Kill Aura Reach added • Loop Kill removed)
+--  + Kill Leaderboard (Kills/Deaths + leaderstats + RemoteEvent)
 --=====================================================================
 
 if type(getgenv) == "function" then
@@ -111,7 +111,6 @@ Workspace.ChildAdded:Connect(function(c)
     if c.Name == "Plates" then task.wait(1); hookActiveParts() end
 end)
 
--- -------- ETERNAL HANG --------
 local function executeHang(targetPlayer)
     if not targetPlayer or targetPlayer == Player then return end
     if not StampAsset then return end
@@ -164,7 +163,6 @@ end
 for _, p in ipairs(Players:GetPlayers()) do monitorEternalPlayer(p) end
 Players.PlayerAdded:Connect(monitorEternalPlayer)
 
--- -------- LOOP VOID (9e9) --------
 local function executeVoid(targetPlayer)
     if not targetPlayer or targetPlayer == Player then return end
     if not StampAsset then return end
@@ -298,9 +296,13 @@ local function applyMovement()
     end
 end
 
+-- FIXED: koristi flightConnection (ne flyConnection) + stopFly (ne stopFlight)
 local function stopFly()
     flying = false
-    if flightConnection then flyConnection:Disconnect(); flyConnection = nil end
+    if flightConnection then
+        flightConnection:Disconnect()
+        flightConnection = nil
+    end
     local root = getRoot(); local hum = getHumanoid()
     if root then root.AssemblyLinearVelocity = Vector3.zero end
     if hum  then hum.PlatformStand = false end
@@ -309,10 +311,11 @@ end
 local function startFly()
     local root = getRoot(); local hum = getHumanoid()
     if not root or not hum then return end
+    if flightConnection then flightConnection:Disconnect(); flightConnection = nil end
     flying = true
     hum.PlatformStand = true
     flightConnection = RunService.Heartbeat:Connect(function()
-        if not flying or not root.Parent then stopFlight(); return end
+        if not flying or not root.Parent then stopFly(); return end
         local cam = Workspace.CurrentCamera
         local dir = Vector3.zero
         if UIS:IsKeyDown(Enum.KeyCode.W)         then dir += cam.CFrame.LookVector  end
@@ -325,7 +328,6 @@ local function startFly()
     end)
 end
 
--- -------- FLY V2 (smooth, acceleration-based) --------
 local function stopFlyV2()
     flyV2Enabled = false
     if flyV2Connection then flyV2Connection:Disconnect(); flyV2Connection = nil end
@@ -517,6 +519,182 @@ end
 local function stopKillAura()
     killAuraEnabled = false
     killAuraRestoreHandles()
+end
+
+--=============================================================
+--  KILL LEADERBOARD — state + functions
+--=============================================================
+local killBoardEnabled      = false
+local killBoardConnections  = {}
+local killBoardStats        = {}
+local killBoardHooked       = setmetatable({}, { __mode = "k" })
+local killBoardOwnedStats   = {}
+local killBoardEvent        = nil
+local killBoardMaxRows      = 8
+local killBoardMaxDistance  = 40
+local killBoardUpdateIv     = 1
+
+local function killBoardGetEvent()
+    if killBoardEvent and killBoardEvent.Parent then return killBoardEvent end
+    local e = ReplicatedStorage:FindFirstChild("KillLeaderboardUpdate")
+    if not e then
+        e = Instance.new("RemoteEvent")
+        e.Name = "KillLeaderboardUpdate"
+        e.Parent = ReplicatedStorage
+    end
+    killBoardEvent = e
+    return e
+end
+
+local function killBoardSnapshot()
+    local list = {}
+    for p, s in killBoardStats do
+        if p.Parent then
+            table.insert(list, { userId = p.UserId, name = p.DisplayName, kills = s.kills })
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.kills == b.kills then return a.name < b.name end
+        return a.kills > b.kills
+    end)
+    while #list > killBoardMaxRows do table.remove(list) end
+    return list
+end
+
+local function killBoardBroadcast(force)
+    if not killBoardEnabled then return end
+    local ev = killBoardGetEvent()
+    if not ev then return end
+    pcall(function() ev:FireAllClients(killBoardSnapshot()) end)
+end
+
+local function killBoardResolveKiller(victim, victimHumanoid)
+    local killer = nil
+    local attr = victimHumanoid:GetAttribute("LastAttacker")
+    if typeof(attr) == "Instance" and attr:IsA("Player") then
+        killer = attr
+    end
+    if not killer then
+        local creator = victimHumanoid:FindFirstChild("creator")
+        if creator and creator:IsA("ObjectValue")
+           and creator.Value and creator.Value:IsA("Player") then
+            killer = creator.Value
+        end
+    end
+    if not killer or killer == victim or not killer.Parent then return nil end
+
+    local kChar = killer.Character
+    if kChar then
+        local kRoot = kChar:FindFirstChild("HumanoidRootPart")
+        local vRoot = victim.Character and victim.Character:FindFirstChild("HumanoidRootPart")
+        if kRoot and vRoot
+           and (kRoot.Position - vRoot.Position).Magnitude > killBoardMaxDistance then
+            return nil
+        end
+    end
+    return killer
+end
+
+local function killBoardHookCharacter(player, character)
+    local humanoid = character:WaitForChild("Humanoid", 5)
+    if not humanoid or not humanoid:IsA("Humanoid") then return end
+    if killBoardHooked[character] then return end
+    killBoardHooked[character] = true
+
+    humanoid.Died:Connect(function()
+        if not killBoardEnabled then return end
+        local s = killBoardStats[player]
+        if not s then return end
+
+        s.deaths += 1
+        local ls = player:FindFirstChild("leaderstats")
+        local deathsVal = ls and ls:FindFirstChild("Deaths")
+        if deathsVal and deathsVal:IsA("IntValue") then
+            deathsVal.Value = s.deaths
+        end
+
+        local killer = killBoardResolveKiller(player, humanoid)
+        if killer then
+            local ks = killBoardStats[killer]
+            if ks then
+                ks.kills += 1
+                local kls = killer:FindFirstChild("leaderstats")
+                local killsVal = kls and kls:FindFirstChild("Kills")
+                if killsVal and killsVal:IsA("IntValue") then
+                    killsVal.Value = ks.kills
+                end
+                killBoardBroadcast(false)
+            end
+        end
+    end)
+end
+
+local function killBoardOnPlayerAdded(player)
+    if killBoardStats[player] then return end
+    killBoardStats[player] = { kills = 0, deaths = 0 }
+
+    local leaderstats = Instance.new("Folder")
+    leaderstats.Name = "leaderstats"
+    local killsVal = Instance.new("IntValue")
+    killsVal.Name = "Kills"
+    killsVal.Parent = leaderstats
+    local deathsVal = Instance.new("IntValue")
+    deathsVal.Name = "Deaths"
+    deathsVal.Parent = leaderstats
+    leaderstats.Parent = player
+    killBoardOwnedStats[player] = leaderstats
+
+    table.insert(killBoardConnections,
+        player.CharacterAdded:Connect(function(c) killBoardHookCharacter(player, c) end))
+
+    if player.Character then
+        killBoardHookCharacter(player, player.Character)
+    end
+    killBoardBroadcast(false)
+end
+
+local function killBoardStart()
+    if killBoardEnabled then return end
+    killBoardEnabled = true
+
+    table.insert(killBoardConnections,
+        Players.PlayerAdded:Connect(killBoardOnPlayerAdded))
+    table.insert(killBoardConnections,
+        Players.PlayerRemoving:Connect(function(p)
+            killBoardStats[p] = nil
+            killBoardOwnedStats[p] = nil
+            killBoardBroadcast(false)
+        end))
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        killBoardOnPlayerAdded(p)
+    end
+
+    task.spawn(function()
+        while killBoardEnabled do
+            task.wait(killBoardUpdateIv)
+            if killBoardEnabled then killBoardBroadcast(true) end
+        end
+    end)
+end
+
+local function killBoardStop()
+    if not killBoardEnabled then return end
+    killBoardEnabled = false
+
+    for _, c in ipairs(killBoardConnections) do
+        pcall(function() c:Disconnect() end)
+    end
+    killBoardConnections = {}
+
+    -- briše SAMO naše leaderstats foldere
+    for p, ls in pairs(killBoardOwnedStats) do
+        if ls and ls.Parent then pcall(function() ls:Destroy() end) end
+    end
+    killBoardOwnedStats = {}
+
+    killBoardStats  = {}
+    killBoardHooked = setmetatable({}, { __mode = "k" })
 end
 
 --=============================================================
@@ -1234,6 +1412,30 @@ Tabs.Tools:AddToggle("DropSwordToggle", {
     end,
 })
 
+-- NEW: Kill Leaderboard toggle
+Tabs.Tools:AddToggle("KillLeaderboardToggle", {
+    Title       = "☠ Kill Leaderboard (Kills / Deaths)",
+    Description = "Broji ubistva/umiranja, pravi leaderstats i šalje top-8 preko RemoteEvent-a",
+    Default     = false,
+    Callback    = function(v)
+        if v then
+            killBoardStart()
+            Fluent:Notify({
+                Title    = "Kill Leaderboard",
+                Content  = "Uključeno — Kills/Deaths se prate ✅",
+                Duration = 3,
+            })
+        else
+            killBoardStop()
+            Fluent:Notify({
+                Title    = "Kill Leaderboard",
+                Content  = "Isključeno ❌",
+                Duration = 3,
+            })
+        end
+    end,
+})
+
 --=============================================================
 --  TELEPORT TAB
 --=============================================================
@@ -1422,8 +1624,9 @@ local function runScript(url, name)
         end
         Fluent:Notify({ Title = "Loading", Content = name, Duration = 2 })
         if destroyHubOnLaunch then
-            stopFlight(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
+            stopFly(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
             stopKillAura()
+            killBoardStop()
             isEternal = false; loopVoidEnabled = false
             pcall(function() Fluent:Destroy() end)
         end
@@ -1559,7 +1762,7 @@ Tabs.Settings:AddButton({
 Tabs.Settings:AddButton({
     Title = "Force Stop Flight",
     Callback = function()
-        stopFlight()
+        stopFly()
         stopFlyV2()
         if flightToggle then flightToggle:SetValue(false) end
         if flyV2Toggle then flyV2Toggle:SetValue(false) end
@@ -1569,8 +1772,9 @@ Tabs.Settings:AddButton({
 Tabs.Settings:AddButton({
     Title = "Stop All Loops",
     Callback = function()
-        stopFlight(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
+        stopFly(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
         stopKillAura()
+        killBoardStop()
         isEternal       = false
         loopVoidEnabled = false
         Fluent:Notify({ Title = "Stop All", Content = "All loops stopped", Duration = 3 })
@@ -1580,8 +1784,9 @@ Tabs.Settings:AddButton({
     Title = "Destroy GUI",
     Description = "Unload everything",
     Callback = function()
-        stopFlight(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
+        stopFly(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
         stopKillAura()
+        killBoardStop()
         isEternal       = false
         loopVoidEnabled = false
         pcall(function() Fluent:Destroy() end)
@@ -1591,8 +1796,9 @@ Tabs.Settings:AddButton({
     Title = "🔃 Reload Hub",
     Description = "Recharge ce script sans quitter le jeu",
     Callback = function()
-        stopFlight(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
+        stopFly(); stopFlyV2(); stopLagging(); stopAutoHeal(); stopBlueTap()
         stopKillAura()
+        killBoardStop()
         isEternal = false; loopVoidEnabled = false
         local url = (type(getgenv) == "function" and getgenv().scriptUrl) or ""
         if isPlaceholderURL(url) then
@@ -1706,8 +1912,9 @@ Player.CharacterAdded:Connect(function(char)
     refreshPlayerInfo()
     hookHumanoid(char:FindFirstChildOfClass("Humanoid"))
     applyMovement()
-    if flying            then stopFlight(); startFlight() end
-    if flyV2Enabled      then stopFlyV2();  startFlyV2()  end
+    -- FIXED: stopFly / startFly (ne stopFlight / startFlight)
+    if flying            then stopFly(); startFly() end
+    if flyV2Enabled      then stopFlyV2(); startFlyV2() end
     if noclipEnabled     then setNoclip(true)             end
     if laggingEnabled    then startLagging()              end
     if godModeEnabled    then setGodMode(true)            end
@@ -1916,6 +2123,6 @@ Window:SelectTab(Tabs.Combat)
 
 Fluent:Notify({
     Title    = "[☢NUKE!] 🔨 Build and Battle + Loomian",
-    Content  = "Loaded — Combat (Eternal + Loop Void + Kill Aura) • Movement (Fly v1 + v2) • Tools • Loomian • Scripts • Player • Settings",
+    Content  = "Loaded — Combat (Eternal + Loop Void + Kill Aura) • Movement • Tools (Kill Leaderboard) • Loomian • Scripts • Player • Settings",
     Duration = 5
 })
