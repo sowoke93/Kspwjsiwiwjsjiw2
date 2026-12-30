@@ -522,7 +522,7 @@ local function stopKillAura()
 end
 
 --=============================================================
---  KILL LEADERBOARD — state + functions
+--  KILL LEADERBOARD 0 — state + functions
 --=============================================================
 local killBoardEnabled      = false
 local killBoardConnections  = {}
@@ -536,10 +536,10 @@ local killBoardUpdateIv     = 1
 
 local function killBoardGetEvent()
     if killBoardEvent and killBoardEvent.Parent then return killBoardEvent end
-    local e = ReplicatedStorage:FindFirstChild("KillLeaderboardUpdate")
+    local e = ReplicatedStorage:FindFirstChild("KillLeaderboard 0 Update")
     if not e then
         e = Instance.new("RemoteEvent")
-        e.Name = "KillLeaderboardUpdate"
+        e.Name = "KillLeaderboard 0 Update"
         e.Parent = ReplicatedStorage
     end
     killBoardEvent = e
@@ -2123,6 +2123,6 @@ Window:SelectTab(Tabs.Combat)
 
 Fluent:Notify({
     Title    = "[☢NUKE!] 🔨 Build and Battle + Loomian",
-    Content  = "Loaded — Combat (Eternal + Loop Void + Kill Aura) • Movement • Tools (Kill Leaderboard) • Loomian • Scripts • Player • Settings",
+    Content  = "Loaded — Combat (Eternal + Loop Void + Kill Aura) • Movement • Tools (Kill Leaderboard 0 ) • Loomian • Scripts • Player • Settings",
     Duration = 5
 })
