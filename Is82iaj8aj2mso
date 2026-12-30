@@ -1,7 +1,7 @@
 --=====================================================================
 --  Linhmchub ULTIMATE — NUKE + Loomian + Scripts Launcher + Loop Void
 --  Single window • Fluent UI • Android/PC • No key
---  + Kill Leaderboard (Kills/Deaths + leaderstats + RemoteEvent)
+--  + Kill Leaderboard 0 (Kills/all/0 + leaderstats + RemoteEvent)
 --=====================================================================
 
 if type(getgenv) == "function" then
